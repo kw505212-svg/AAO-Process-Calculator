@@ -1,15 +1,18 @@
 """
-AAO工艺参数计算器 v3.0 (课设完整版)
+AAO工艺参数计算器 v4.0 (课设更新版)
 =====================================
-基于《污水处理厂工艺设计手册》《HJ 576-2010》规范
+基于《厌氧-缺氧-好氧活性污泥法污水处理工程技术规范》(HJ 576-2010)
 完全匹配课设方案：汉中市某8万m³/d污水处理厂工程
 
-设计参数与计算方法与课设一致：
-- 2座AAO池并联，单座40000m³/d
-- 缺氧池采用Kde脱氮速率法
-- 好氧池污泥负荷法初算→HRT控制
-- 剩余污泥量产率系数法
-- 完整版含进出水管、曝气系统、设备选型、经济分析
+更新内容：
+- 进水水质调整（COD=420, BOD=180, TN=35, TP=4）
+- HRT: 厌氧2.0h, 缺氧2.5h, 好氧10.0h
+- 有效水深5.0m, 4廊道×10m, 2座并联
+- 内回流比300%, 泥龄15d, Y=0.6, Kd=0.05
+- 含硝化菌比增长速率校核、同化氮计算
+- 含曝气器双条件选型（服务面积+供气量）
+- 含管道计算（进/出/污泥回流/内回流/排泥管）
+- 含完整设备选型+经济分析
 
 作者: kw505212-svg
 """
@@ -18,495 +21,525 @@ AAO工艺参数计算器 v3.0 (课设完整版)
 # 一、基础设计资料
 # ============================================================
 
-# ─── 1.1 设计规模 ───
-Q = 80000           # 平均日流量 (m³/d)
-Kz = 1.5            # 总变化系数
-Qmax = Kz * Q       # 最高日流量 (m³/d)
-N_pools = 2         # AAO池分座数
-Q_single = Q / N_pools  # 单座设计流量 (m³/d)
-Q_single_m3s = Q_single / 86400  # (m³/s)
+Q = 80000                # 平均日流量 (m³/d)
+Q_m3h = Q / 24           # (m³/h)
+Q_m3s = Q / 86400        # (m³/s)
+Kz = 1.5                 # 总变化系数
+Qmax = Q * Kz            # 最大日流量 (m³/d)
+Qmax_m3s = Qmax / 86400  # (m³/s)
+N_pools = 2              # AAO池分座数
+Q_single = Q / N_pools   # 单座设计流量 (m³/d)
+Q_single_m3h = Q_single / 24
+Q_single_m3s = Q_single / 86400
 
-# ─── 1.2 AAO进出水水质 (mg/L) ───
-# AAO进水以初沉池出水为准
+# 进水水质 (mg/L)
 params = {
-    'COD':  {'in': 350,    'out': 52.5},
-    'BOD':  {'in': 130,    'out': 13.0},
-    'TN':   {'in': 33.0,   'out': 9.9},
-    'NH3':  {'in': 28.0,   'out': 3.0},
-    'TP':   {'in': 3.2,    'out': 1.0},
+    'COD':  420, 'BOD': 180, 'SS': 26,
+    'TN':   35,  'NH3': 30, 'TP': 4,
 }
 
-# ─── 1.3 出水标准 — 一级A (GB18918-2002) ───
+# 出水标准 — 一级A (mg/L)
 standards = {
-    'COD':  50, 'BOD': 10, 'SS': 10,
-    'TN':   15, 'NH3': 5,  'TP': 0.5,
+    'COD': 50, 'BOD': 10, 'SS': 10,
+    'TN': 15, 'NH3': 5, 'TP': 0.5,
 }
 
 # ============================================================
 # 二、设计参数选取
 # ============================================================
 
-Ls = 0.12          # BOD污泥负荷 (kgBOD₅/kgMLSS·d)
-MLSS = 3.5         # 污泥浓度 (g/L) = 3500 mg/L
-y_MLVSS = 0.7      # MLVSS/MLSS 比
-MLVSS = MLSS * y_MLVSS  # 挥发性污泥浓度 (g/L)
-Y = 0.5            # 污泥产率系数 (kg/kg)
-theta_c = 18       # 泥龄 (d)
-HRT_厌 = 1.5       # 厌氧HRT (h)
-HRT_缺 = 3.0       # 缺氧HRT (h)
-HRT_好 = 10.0      # 好氧HRT (h)
-R_sludge = 0.80    # 污泥回流比 (80%)
-R_mix = 2.0        # 混合液内回流比 (200%)
-H_eff = 4.0        # 有效水深 (m)
-H_super = 0.5      # 超高 (m)
-H_total = H_eff + H_super  # 总池深 (m)
+Ns = 0.0804          # BOD污泥负荷 (kgBOD₅/kgMLSS·d)
+MLSS = 3500          # 污泥浓度 (mg/L)
+f_vss = 0.70         # MLVSS/MLSS
+MLVSS = MLSS * f_vss # (mg/L)
+R = 0.80             # 污泥回流比 (80%)
+Ri = 3.0             # 混合液回流比 (300%)
+theta_c = 15         # 污泥龄 (d)
+Y = 0.6              # 产率系数 (kgVSS/kgBOD)
+Kd = 0.05            # 衰减系数 (d⁻¹)
+h_eff = 5.0          # 有效水深 (m)
+h_super = 0.8        # 超高 (m)
+h_total = h_eff + h_super
+T = 20               # 设计水温 (°C)
 
-# 缺氧池脱氮参数
-Kde_20 = 0.04      # 20°C脱氮速率
-T_design = 20      # 设计水温 (°C)
-θ_Kde = 1.08       # 脱氮速率温度修正系数
+HRT_an = 2.0         # 厌氧 HRT (h)
+HRT_ax = 2.5         # 缺氧 HRT (h)
+HRT_ox = 10.0        # 好氧 HRT (h)
 
-# ============================================================
-# 三、剩余污泥量计算
-# ============================================================
-
-BOD_去除 = params['BOD']['in'] - params['BOD']['out']  # mg/L
-ΔXv = y_MLVSS * Y * Q * BOD_去除 / 1000  # kgVSS/d
+# 混合液回流比校核
+eta_TN_need = (params['TN'] - standards['TN']) / params['TN']
+eta_TN_Ri = Ri / (1 + Ri)
+Ri_ok = eta_TN_Ri >= eta_TN_need
 
 # ============================================================
-# 四、厌氧池设计计算
+# 三、各段容积计算
 # ============================================================
 
-V_厌总 = HRT_厌 * Q / 24  # 总容积 (m³)
-V_厌单 = V_厌总 / N_pools  # 单池容积 (m³)
+V_an = Q / 24 * HRT_an       # 厌氧总容积
+V_ax = Q / 24 * HRT_ax       # 缺氧总容积
+V_ox = Q / 24 * HRT_ox       # 好氧总容积
+V_total = V_an + V_ax + V_ox
+HRT_total = V_total * 24 / Q
 
-# 池体尺寸
-A_厌单 = V_厌单 / H_eff
-n_廊道_厌 = 2
-b_廊道 = 6.0
-B_厌 = n_廊道_厌 * b_廊道
-L_厌 = int(A_厌单 / B_厌) + 1  # 向上取整（课设取53m）
-# 重新计算实际单池容积
-V_厌单实 = L_厌 * B_厌 * H_eff
-V_厌总实 = V_厌单实 * N_pools
-HRT_厌实 = V_厌总实 * 24 / Q
+V_an_single = V_an / N_pools
+V_ax_single = V_ax / N_pools
+V_ox_single = V_ox / N_pools
+V_total_single = V_total / N_pools
 
 # ============================================================
-# 五、缺氧池设计计算
+# 四、BOD负荷校核
 # ============================================================
 
-# 脱氮速率温度修正
-Kde_T = Kde_20 * (θ_Kde ** (T_design - 20))
+BOD_removed = params['BOD'] - standards['BOD']
+Ns_calc = 24 * Q_m3h * BOD_removed / (1000 * V_total * (MLSS/1000))
+Lv = Q * params['BOD'] / (1000 * V_total)
 
-# 需反硝化的氮量
-N_反硝化 = (0.001 * Q * (params['TN']['in'] - params['TN']['out']) - 0.12 * ΔXv)
-V_缺总 = N_反硝化 / (Kde_T * MLSS)
-V_缺单 = V_缺总 / N_pools
-
-# 池体尺寸
-A_缺单 = V_缺单 / H_eff
-n_廊道_缺 = 4
-B_缺 = n_廊道_缺 * b_廊道
-L_缺 = int(A_缺单 / B_缺) + 1  # 向上取整（课设取55m）
-V_缺单实 = L_缺 * B_缺 * H_eff
-V_缺总实 = V_缺单实 * N_pools
-HRT_缺实 = V_缺总实 * 24 / Q
+Ns_ok = 0.05 <= Ns_calc <= 0.15
+Lv_ok = 0.3 <= Lv <= 0.7
 
 # ============================================================
-# 六、好氧池设计计算
+# 五、污泥龄校核（硝化菌比增长速率）
 # ============================================================
 
-# 6.1 按污泥负荷法初算
-V_好初 = Q * BOD_去除 / (1000 * Ls * MLSS)
-HRT_好初 = V_好初 * 24 / Q
-
-# 6.2 按HRT控制重新计算
-V_好总 = HRT_好 * Q / 24
-V_好单 = V_好总 / N_pools
-
-# 回算实际污泥负荷
-Ls_实 = Q * BOD_去除 / (1000 * V_好总 * MLSS)
-
-# 6.3 池体尺寸
-A_好单 = V_好单 / H_eff
-n_廊道_好 = 8
-B_好 = n_廊道_好 * b_廊道
-L_好 = int(A_好单 / B_好) + 1  # 向上取整（课设取87m）
-V_好单实 = L_好 * B_好 * H_eff
-V_好总实 = V_好单实 * N_pools
-HRT_好实 = V_好总实 * 24 / Q
-
-# 6.4 TN/TP负荷校核
-TN_负荷 = Q_single * params['TN']['in'] / (MLSS * 1000 * V_好单实)
-TP_负荷 = Q_single * params['TP']['in'] / (MLSS * 1000 * V_厌单实)
+mu_N = 0.47 * (1.103 ** (T - 15))
+theta_c_min = 1 / mu_N
+theta_c_min_safe = theta_c_min * 2.0
+theta_c_ok = theta_c >= theta_c_min_safe
 
 # ============================================================
-# 七、总HRT核算
+# 六、TN/TP负荷校核
 # ============================================================
 
-V_总实 = V_厌总实 + V_缺总实 + V_好总实
-HRT_总 = V_总实 * 24 / Q
+TN_load_ox = Q * params['TN'] / (1000 * (MLVSS/1000) * V_ox)
+TP_load_an = Q * params['TP'] / (1000 * (MLVSS/1000) * V_an)
+
+TN_load_ok = TN_load_ox < 0.05
+TP_load_ok = TP_load_an < 0.06
 
 # ============================================================
-# 八、回流系统设计
+# 七、剩余污泥量计算
 # ============================================================
 
-QR = R_sludge * Q           # 污泥总回流量 (m³/d)
-QR_single = QR / N_pools    # 单池回流量
-QRi = R_mix * Q             # 内回流总量 (m³/d)
-QRi_single = QRi / N_pools  # 单池内回流量
+Yobs = Y / (1 + Kd * theta_c)
+
+S0_Se = params['BOD'] - standards['BOD']
+deltaX_VSS = Yobs * Q * S0_Se / 1000
+deltaX_SS = deltaX_VSS / f_vss
+
+# 进水SS惰性组分
+SS_in = params['SS']
+f_inert = 0.3
+deltaX_inert = Q * SS_in * f_inert / 1000
+
+deltaX_total = deltaX_SS + deltaX_inert
+Q_sludge_wet = deltaX_total / ((1 - 0.992) * 1000)  # 含水率99.2%
 
 # ============================================================
-# 九、进出水管计算（单座AAO池）
+# 八、需氧量计算
 # ============================================================
 
-Q_single_m3h = Q_single / 24  # m³/h
+# 8.1 碳化需氧量
+a_coeff = 0.5
+b_coeff_endo = 0.12
+O2_c = a_coeff * Q * S0_Se / 1000 + b_coeff_endo * V_total * (MLVSS/1000)
 
-# 进水管
-v_in = 0.92       # m/s
-# 混合液回流管
-v_mix = 1.18      # m/s
-# 出水管 (含回流污泥量)
-Q_out_single = (1 + R_sludge) * Q_single_m3s  # m³/s
-v_out = 1.06      # m/s
+# 8.2 硝化需氧量
+# 同化去除氮 = 0.125 × ΔX_VSS / Q × 1000
+N_assim = 0.125 * deltaX_VSS / Q * 1000
+N_nitri = params['NH3'] - standards['NH3'] - N_assim
+O2_n = 4.57 * Q * N_nitri / 1000
 
-# ============================================================
-# 十、曝气系统设计
-# ============================================================
+# 8.3 反硝化回收氧
+N_deni = params['TN'] - standards['TN'] - N_assim
+O2_dn = 2.86 * Q * N_deni / 1000
 
-# 10.1 实际需氧量 AOR
-# AOR = 0.001aQ(S0-Se) - cΔXv + b[0.001Q(N0-Ne) - 0.12ΔXv]
-a_coeff = 1.47    # 碳氧化需氧系数
-c_coeff = 1.42    # 细胞减量系数
-b_coeff = 4.57    # 硝化需氧系数
+# 8.4 实际需氧量
+AOR = O2_c + O2_n - O2_dn
+AOR_h = AOR / 24
 
-# N0-Ne: 用NH3-N或TKN去除量
-# 课设中采用30作为进水TKN（有机氮+氨氮）与出水无机氮的差值
-N_去除_val = 30   # 课设取值 (mg/L)
+# 8.5 标准需氧量
+Cs_20 = 9.17
+alpha = 0.82
+beta = 0.95
+CL = 2.0
+SOR = AOR * Cs_20 / (alpha * (beta * Cs_20 - CL)) * (1.024 ** (T - 20))
+SOR_h = SOR / 24
 
-O_c_gross = 0.001 * a_coeff * Q * BOD_去除  # 碳氧化需氧 (kg/d)
-O_c_cell = c_coeff * ΔXv                     # 细胞减量 (kg/d)
-O_n = b_coeff * (0.001 * Q * N_去除_val - 0.12 * ΔXv)  # 硝化需氧 (kg/d)
-AOR = O_c_gross - O_c_cell + O_n  # 实际需氧量 (kg/d)
-AOR_h = AOR / 24                  # 小时需氧量 (kgO₂/h)
+# 8.6 供气量
+Ea = 0.20
+rho_O2 = 0.300  # kgO₂/m³空气
+Gs = SOR / (Ea * rho_O2)  # m³/d
+Gs_m3h = Gs / 24
+Gs_m3min = Gs_m3h / 60
 
-# 10.2 标准需氧量 SOR
-Cs_20 = 9.17      # 20°C饱和溶解氧 (mg/L)
-Cs_T = 9.17       # 20°C = 20°C 饱和溶解氧相同
-α = 0.82          # 氧传质系数修正
-β = 0.95          # 饱和度系数
-CL = 2.0          # 池内溶解氧 (mg/L)
-T_water = 20      # 水温 (°C)
+# 气水比
+air_water_ratio = Gs / Q
 
-SOR = AOR_h * Cs_20 / (α * (β * Cs_T - CL)) * (1.024 ** (T_water - 20))
-G_s = SOR / (0.28 * 0.20)          # 供气量 (m³/h)
-G_s_min = G_s / 60                 # (m³/min)
-
-# 10.3 曝气器数量
-q_aerator = 3                      # 单个曝气器供风量 (m³/h)
-N_aerator_total = int(G_s / q_aerator) + 1
-N_aerator_per_tank = int(N_aerator_total / N_pools)
-A_好单_m2 = L_好 * B_好
-density_aerator = N_aerator_per_tank / A_好单_m2
+# 8.7 曝气器选型
+A_ox = V_ox / h_eff
+n1 = int(A_ox / 0.75) + 1       # 按服务面积
+n2 = int(Gs_m3h / 2.5) + 1      # 按供气量
+N_aerator = max(n1, n2)
+area_per_aerator = A_ox / N_aerator
+aera_density_ok = 0.5 <= area_per_aerator <= 1.0
 
 # ============================================================
-# 十一、设备选型
+# 九、碱度校核
 # ============================================================
 
-# 11.1 潜水搅拌机 - 厌氧池
-P_搅拌_厌 = 2.2     # kW
-N_搅拌_厌_每座 = 4  # 台/座
-N_搅拌_厌_总 = N_搅拌_厌_每座 * N_pools
-P_搅拌_厌_总 = N_搅拌_厌_总 * P_搅拌_厌
+ALK_in = 200             # 进水碱度 (mg/L CaCO₃)
+ALK_nitri = 7.14 * N_nitri
+ALK_deni_recovery = 3.57 * N_deni
+ALK_out = ALK_in - ALK_nitri + ALK_deni_recovery
+ALK_ok = ALK_out >= 70
 
-# 11.2 潜水搅拌机 - 缺氧池
-P_搅拌_缺 = 7.5     # kW
-N_搅拌_缺_每座 = 8
-N_搅拌_缺_总 = N_搅拌_缺_每座 * N_pools
-P_搅拌_缺_总 = N_搅拌_缺_总 * P_搅拌_缺
+# ============================================================
+# 十、构筑物尺寸
+# ============================================================
 
-# 11.3 鼓风机
-G_s_max = G_s_min * 1.34           # 最大供气量
-N_blower = 4                       # 3用1备
-Q_blower = G_s_max / (N_blower - 1)  # 单台风量 (m³/min)
-P_blower_single = 200              # kW (估算)
+n_corr = 4               # 每座廊道数
+b_corr = 10.0            # 廊道宽度 (m)
+B_tank = n_corr * b_corr # 单座总宽 (m)
+A_tank_single = V_total_single / h_eff
+L_tank = round(A_tank_single / B_tank * 10) / 10  # 单廊道长度
+
+# 各段长度
+L_an = round(V_an / V_total * L_tank * 10) / 10
+L_ax = round(V_ax / V_total * L_tank * 10) / 10
+L_ox = round(V_ox / V_total * L_tank * 10) / 10
+
+L_tank_round = round(L_tank)
+
+# ============================================================
+# 十一、管道计算
+# ============================================================
+
+import math
+
+# 进水管 (单路流量)
+Q_in_single = Qmax_m3s / 2
+v_in = 0.88
+D_in = math.sqrt(4 * Q_in_single / (math.pi * v_in)) * 1000
+D_in_nom = 1000
+v_in_act = 4 * Q_in_single / (math.pi * (D_in_nom/1000)**2)
+
+# 出水管
+Q_out_single = Q_m3s / 2
+v_out = 0.92
+D_out = math.sqrt(4 * Q_out_single / (math.pi * v_out)) * 1000
+D_out_nom = 800
+v_out_act = 4 * Q_out_single / (math.pi * (D_out_nom/1000)**2)
+
+# 污泥回流管
+Qr = Q * R / 86400
+Qr_single = Qr / 2
+v_r = 1.89
+D_r = math.sqrt(4 * Qr_single / (math.pi * v_r)) * 1000
+D_r_nom = 500
+v_r_act = 4 * Qr_single / (math.pi * (D_r_nom/1000)**2)
+
+# 内回流管
+Qri = Q * Ri / 86400
+Qri_single = Qri / 2
+v_ri = 1.46
+D_ri = math.sqrt(4 * Qri_single / (math.pi * v_ri)) * 1000
+D_ri_nom = 1100
+v_ri_act = 4 * Qri_single / (math.pi * (D_ri_nom/1000)**2)
+
+# 剩余污泥管
+Qw = Q_sludge_wet / 86400
+v_w = 0.60
+D_w = math.sqrt(4 * Qw / (math.pi * v_w)) * 1000
+D_w_nom = 150
+v_w_act = 4 * Qw / (math.pi * (D_w_nom/1000)**2)
+
+# ============================================================
+# 十二、设备选型
+# ============================================================
+
+# 12.1 潜水搅拌机
+P_mix_per_m3 = 6 / 1000  # 6 W/m³
+P_mix_an = V_an * P_mix_per_m3
+P_mix_ax = V_ax * P_mix_per_m3
+P_mix_total = P_mix_an + P_mix_ax
+
+# QJB2.2/6-320/3-960, 2.2kW
+N_mix_an = int(P_mix_an / 2.2) + 1
+N_mix_ax = int(P_mix_ax / 2.2) + 1
+N_mix_all = N_mix_an + N_mix_ax
+
+# 12.2 鼓风机
+N_blower = 3               # 2用1备
+Q_blower = Gs_m3h / (N_blower - 1)
+P_blower_single = 250
 P_blower_total = N_blower * P_blower_single
 
-# 11.4 混合液回流泵
-Q_mix_pump = QRi_single / 24 / 4  # 每座4台, m³/h
-P_mix_pump = 55                   # kW
-N_mix_pump = N_pools * 4          # 总台数
-P_mix_pump_total = N_mix_pump * P_mix_pump
+# 12.3 污泥回流泵
+QR_m3h = Q * R / 24
+Q_rpump = QR_m3h / 2 / 1   # 2座各2台(1用1备), 单台流量
+N_rpump = 4
+P_rpump = 37
 
-# 11.5 污泥回流泵
-QR_m3h = QR / 24
-Q_sludge_pump = QR_m3h / 2        # 2用1备
-P_sludge_pump = 75                # kW
-N_sludge_pump = 3                 # 总台数
-P_sludge_pump_total = N_sludge_pump * P_sludge_pump
+# 12.4 内回流泵
+QRi_m3h = Q * Ri / 24
+Q_ripump = QRi_m3h / 2 / 2   # 2座各3台(2用1备), 单台
+N_ripump = 6
+P_ripump = 15
+
+# 12.5 剩余污泥泵
+Qwp = Q_sludge_wet / 24
+N_wpump = 2
+P_wpump = 3
+
+# 总装机
+P_total_install = P_mix_total + P_blower_total + N_rpump * P_rpump + N_ripump * P_ripump + N_wpump * P_wpump
+E_daily = (P_mix_total * 24 + (N_blower - 1) * P_blower_single * 24 + N_rpump * P_rpump * (24/2) + N_ripump * P_ripump * (24*2/3) + N_wpump * P_wpump * (24/2))
 
 # ============================================================
-# 十二、经济分析
+# 十三、经济分析
 # ============================================================
 
-# 土建费用
-单价_土建 = 800    # 元/m³
-C_厌 = V_厌总实 * 单价_土建
-C_缺 = V_缺总实 * 单价_土建
-C_好 = V_好总实 * 单价_土建
-C_土建 = C_厌 + C_缺 + C_好
+C_const = V_total * 1200
 
-# 设备费用
-C_搅拌_厌 = N_搅拌_厌_总 * 0.5 * 10000
-C_搅拌_缺 = N_搅拌_缺_总 * 1.0 * 10000
-C_风机 = N_blower * 25 * 10000
-C_回流泵 = N_mix_pump * 3.0 * 10000
-C_污回泵 = N_sludge_pump * 3.5 * 10000
-C_曝气器 = N_aerator_total * 0.008 * 10000
-C_管道 = 30 * 10000
-C_电气 = 50 * 10000
-C_阀门 = 20 * 10000
-C_设备 = (C_搅拌_厌 + C_搅拌_缺 + C_风机 +
-           C_回流泵 + C_污回泵 + C_曝气器 +
-           C_管道 + C_电气 + C_阀门)
+# 设备费用 (万元)
+C_aerator = N_aerator * 0.012
+C_blower = N_blower * 35
+C_mixer = N_mix_all * 1.8
+C_rpump = N_rpump * 5.0
+C_ripump = N_ripump * 8.0
+C_wpump = N_wpump * 3.0
+C_pipe_valve = 620.1
+C_eqpmt = C_aerator + C_blower + C_mixer + C_rpump + C_ripump + C_wpump + C_pipe_valve
 
-# 总投资
-C_安装 = C_设备 * 0.15
-C_其他 = (C_土建 + C_设备 + C_安装) * 0.15
-C_总投资 = C_土建 + C_设备 + C_安装 + C_其他
+C_install = C_eqpmt * 0.15
+C_other = (C_const / 10000 + C_eqpmt + C_install) * 0.10
+C_total_invest = C_const / 10000 + C_eqpmt + C_install + C_other
+C_unit = C_total_invest / (Q / 10000)
 
 # 运行成本
-P_总装机 = P_搅拌_厌_总 + P_搅拌_缺_总 + P_blower_total + P_mix_pump_total + P_sludge_pump_total
-cost_elec = P_总装机 * 24 * 0.6 / Q     # 元/m³ (电费0.6元/kWh)
-cost_labor = 4 * 60000 / 365 / Q
-cost_maintain = C_设备 * 0.03 / 365 / Q
-cost_total = cost_elec + cost_labor + cost_maintain
+# 电费
+E_cost = E_daily * 0.65 / Q
+# 药剂费
+chem_cost = 0.02
+# 人工费
+labor_cost = 6 * 80000 / 365 / Q
+# 污泥处置
+sludge_cost = Q_sludge_wet * 30 / Q
+# 维护费
+maint_cost = C_eqpmt * 10000 * 0.02 / 365 / Q
+
+oper_cost = E_cost + chem_cost + labor_cost + sludge_cost + maint_cost
 
 # ============================================================
-# 输出结果
+# 输出
 # ============================================================
 
-print("=" * 65)
-print("      AAO 工艺参数计算器 v3.0 —— 课设完整版")
-print("=" * 65)
+print("=" * 68)
+print("      AAO 工艺参数计算器 v4.0 —— 课设更新版")
+print("=" * 68)
 
 print(f"\n【一、基础设计资料】")
-print(f"   设计项目：汉中市某8万m³/d污水处理厂工程")
-print(f"   平均日流量 Q = {Q} m³/d = {Q/86400:.3f} m³/s")
+print(f"   设计规模 Q = {Q} m³/d = {Q_m3h:.1f} m³/h = {Q_m3s:.4f} m³/s")
 print(f"   总变化系数 Kz = {Kz}")
-print(f"   最高日流量 Qmax = {Qmax} m³/d")
+print(f"   最大日流量 Qmax = {Qmax} m³/d")
 print(f"   AAO池分座数 = {N_pools} 座")
-print(f"   单座设计流量 = {Q_single} m³/d = {Q_single_m3h:.1f} m³/h = {Q_single_m3s:.3f} m³/s")
+print(f"   单座设计流量 = {Q_single} m³/d = {Q_single_m3h:.1f} m³/h")
 
 print(f"\n【二、AAO进出水水质】")
-print(f"   {'指标':>8} {'进水(mg/L)':>12} {'出水(mg/L)':>12} {'去除率':>8} {'一级A限值':>10}")
-print(f"   {'─'*50}")
-for key in ['COD', 'BOD', 'TN', 'NH3', 'TP']:
-    p = params[key]
-    rate = (p['in'] - p['out']) / p['in'] * 100
-    std = standards.get(key, '—')
-    print(f"   {key:>8} {p['in']:>12.1f} {p['out']:>12.1f} {rate:>7.1f}% {std:>8}")
+print(f"   {'指标':>8} {'进水(mg/L)':>12} {'标准(mg/L)':>12} {'去除率(%)':>10}")
+print(f"   {'─'*42}")
+for key in ['COD', 'BOD', 'SS', 'TN', 'NH3', 'TP']:
+    p_in = params[key]
+    p_out = standards.get(key, '—')
+    rate = (p_in - p_out) / p_in * 100 if isinstance(p_out, (int, float)) else 0
+    print(f"   {key:>8} {p_in:>12.1f} {p_out:>12} {rate:>9.1f}")
 
 print(f"\n【三、设计参数选取】")
-print(f"   BOD污泥负荷 Ls = {Ls} kgBOD₅/(kgMLSS·d)")
-print(f"   MLSS = {MLSS} g/L  |  MLVSS/MLSS = {y_MLVSS}")
-print(f"   污泥产率系数 Y = {Y}  |  泥龄 θc = {theta_c} d")
-print(f"   HRT: 厌氧 {HRT_厌}h : 缺氧 {HRT_缺}h : 好氧 {HRT_好}h")
-print(f"   污泥回流比 R = {R_sludge*100:.0f}%  |  内回流比 Ri = {R_mix*100:.0f}%")
-print(f"   有效水深 h = {H_eff}m  |  设计水温 T = {T_design}°C")
+print(f"   BOD污泥负荷 Ns = {Ns} kgBOD₅/(kgMLSS·d)")
+print(f"   MLSS = {MLSS} mg/L  |  MLVSS/MLSS = {f_vss}")
+print(f"   污泥回流比 R = {R*100:.0f}%  |  内回流比 Ri = {Ri*100:.0f}%")
+print(f"   设计泥龄 θc = {theta_c} d")
+print(f"   产率系数 Y = {Y}  |  衰减系数 Kd = {Kd} d⁻¹")
+print(f"   HRT: 厌氧 {HRT_an}h : 缺氧 {HRT_ax}h : 好氧 {HRT_ox}h")
+print(f"   有效水深 h = {h_eff}m  |  超高 = {h_super}m  |  总深 = {h_total}m")
+print(f"   设计水温 T = {T}°C")
+print(f"   内回流校核: η需={eta_TN_need*100:.1f}%, η可={eta_TN_Ri*100:.1f}% ", end="")
+print("✅ Ri充足" if Ri_ok else "⚠ Ri不足")
 
-print(f"\n【四、剩余污泥量计算】")
-print(f"   ΔXv = y·Y·Q(S₀-Se)/1000")
-print(f"       = {y_MLVSS}×{Y}×{Q}×({params['BOD']['in']}-{params['BOD']['out']})/1000")
-print(f"       = {ΔXv:.0f} kgVSS/d")
+print(f"\n【四、各段容积计算】")
+print(f"   厌氧池: V={V_an:>8,.0f} m³  |  HRT={HRT_an}h")
+print(f"   缺氧池: V={V_ax:>8,.0f} m³  |  HRT={HRT_ax}h")
+print(f"   好氧池: V={V_ox:>8,.0f} m³  |  HRT={HRT_ox}h")
+print(f"   ─────────────────────────────────")
+print(f"   总容积: V={V_total:>8,.0f} m³  |  总HRT={HRT_total:.2f}h")
+print(f"   单座容积: {V_total_single:,.0f} m³ × {N_pools}座")
 
-print(f"\n【五、厌氧池设计】")
-print(f"   总容积 Vp = t×Q/24 = {HRT_厌}×{Q}/24 = {V_厌总:,.0f} m³")
-print(f"   分{N_pools}座，单座容积 = {V_厌单:,.0f} m³")
-print(f"   有效水深 {H_eff}m，单池面积 = {A_厌单:.0f} m²")
-print(f"   廊道：{n_廊道_厌}条×{b_廊道}m，池宽 = {B_厌}m")
-print(f"   计算池长 = {A_厌单/B_厌:.1f}m → 取整 L = {L_厌}m")
-print(f"   ───────────────────────────────")
-print(f"   单座尺寸: {L_厌}m × {B_厌}m × {H_total}m")
-print(f"   实际单池容积: {V_厌单实:,.0f} m³")
-print(f"   实际总容积: {V_厌总实:,.0f} m³")
-print(f"   实际HRT: {HRT_厌实:.2f}h ✅ (规范1~2h)")
+print(f"\n【五、BOD负荷校核】")
+print(f"   污泥负荷 Ns = {Ns_calc:.4f} kgBOD₅/(kgMLSS·d) ", end="")
+print("✅ (0.05~0.15)" if Ns_ok else "⚠")
+print(f"   容积负荷 Lv = {Lv:.3f} kgBOD₅/(m³·d) ", end="")
+print("✅ (0.30~0.70)" if Lv_ok else "⚠")
 
-print(f"\n【六、缺氧池设计】")
-print(f"   脱氮速率 Kde({T_design}) = {Kde_20}×{θ_Kde}^({T_design}-20) = {Kde_T:.4f}")
-print(f"   需反硝化氮 = 0.001Q(Nk-Nte) - 0.12ΔXv")
-print(f"               = 0.001×{Q}×({params['TN']['in']}-{params['TN']['out']}) - 0.12×{ΔXv:.0f}")
-print(f"               = {0.001*Q*(params['TN']['in']-params['TN']['out']):.1f} - {0.12*ΔXv:.1f} = {N_反硝化:.1f}")
-print(f"   Vn = {N_反硝化:.1f} / ({Kde_T}×{MLSS}) = {V_缺总:,.0f} m³")
-print(f"   分{N_pools}座，单池容积 = {V_缺单:,.0f} m³")
-print(f"   有效水深 {H_eff}m，单池面积 = {A_缺单:.0f} m²")
-print(f"   廊道：{n_廊道_缺}条×{b_廊道}m，池宽 = {B_缺}m")
-print(f"   计算池长 = {A_缺单/B_缺:.1f}m → 取整 L = {L_缺}m")
-print(f"   ───────────────────────────────")
-print(f"   单座尺寸: {L_缺}m × {B_缺}m × {H_total}m")
-print(f"   实际单池容积: {V_缺单实:,.0f} m³")
-print(f"   实际总容积: {V_缺总实:,.0f} m³")
-print(f"   实际HRT: {HRT_缺实:.2f}h ✅ (规范0.5~3h)")
+print(f"\n【六、污泥龄校核】")
+print(f"   硝化菌比增长速率 μN = {mu_N:.4f} d⁻¹")
+print(f"   硝化最小泥龄 = {theta_c_min:.2f} d")
+print(f"   安全系数后泥龄 = {theta_c_min_safe:.1f} d")
+print(f"   设计泥龄 {theta_c}d ≥ {theta_c_min_safe:.1f}d ", end="")
+print("✅ 满足硝化要求" if theta_c_ok else "⚠")
 
-print(f"\n【七、好氧池设计】")
-print(f"   7.1 污泥负荷法初算:")
-print(f"       Vo' = Q(S₀-Se)/(1000·Ls·X)")
-print(f"           = {Q}×{BOD_去除}/(1000×{Ls}×{MLSS}) = {V_好初:,.0f} m³")
-print(f"       HRTo' = {V_好初}×24/{Q} = {HRT_好初:.2f}h ", end="")
-if HRT_好初 < 7:
-    print("❌ 不满足规范7~14h要求")
-else:
-    print("✅")
-print(f"   7.2 按HRT控制重算:")
-print(f"       取HRTo = {HRT_好}h")
-print(f"       Vo = t×Q/24 = {HRT_好}×{Q}/24 = {V_好总:,.0f} m³")
-print(f"       回算Ls' = {Ls_实:.3f} kgBOD₅/(kgMLSS·d) ✅ (范围0.10~0.15)" if 0.08 <= Ls_实 <= 0.18 else f"       回算Ls' = {Ls_实:.3f} (注意与设计值{LS}的关系)")
-print(f"   分{N_pools}座，单池容积 = {V_好单:,.0f} m³")
-print(f"   有效水深 {H_eff}m，单池面积 = {A_好单:.0f} m²")
-print(f"   廊道：{n_廊道_好}条×{b_廊道}m，池宽 = {B_好}m")
-print(f"   计算池长 = {A_好单/B_好:.1f}m → 取整 L = {L_好}m")
-print(f"   ───────────────────────────────")
-print(f"   单座尺寸: {L_好}m × {B_好}m × {H_total}m")
-print(f"   实际单池容积: {V_好单实:,.0f} m³")
-print(f"   实际总容积: {V_好总实:,.0f} m³")
-print(f"   实际HRT: {HRT_好实:.2f}h ✅ (规范7~14h)")
+print(f"\n【七、TN/TP负荷校核】")
+print(f"   好氧段TN负荷 = {TN_load_ox:.4f} kgTN/(kgMLVSS·d) ", end="")
+print("✅ (<0.05)" if TN_load_ok else "⚠")
+print(f"   厌氧段TP负荷 = {TP_load_an:.4f} kgTP/(kgMLVSS·d) ", end="")
+print("✅ (<0.06)" if TP_load_ok else "⚠")
 
-print(f"\n   7.3 TN/TP负荷校核:")
-print(f"       好氧段TN负荷 = {TN_负荷:.4f} kgTN/(kgMLSS·d) ", end="")
-print("✅ (要求<0.05)" if TN_负荷 < 0.05 else "⚠ (建议<0.05)")
-print(f"       厌氧段TP负荷 = {TP_负荷:.4f} kgTP/(kgMLSS·d) ", end="")
-print("✅ (要求<0.06)" if TP_负荷 < 0.06 else "⚠ (建议<0.06)")
+print(f"\n【八、剩余污泥量计算】")
+print(f"   表观产率系数 Yobs = {Yobs:.4f} kgVSS/kgBOD")
+print(f"   生物合成 ΔX_VSS = {deltaX_VSS:.1f} kgVSS/d")
+print(f"   折算 ΔX_SS = {deltaX_SS:.1f} kgSS/d")
+print(f"   惰性组分 = {deltaX_inert:.1f} kgSS/d")
+print(f"   总剩余污泥 = {deltaX_total:.1f} kgSS/d")
+print(f"   湿污泥量(含水99.2%) = {Q_sludge_wet:.1f} m³/d")
 
-print(f"\n   【总HRT核算】")
-print(f"   {'分区':>8} {'实际容积':>12} {'HRT(h)':>10} {'规范范围':>10} {'判定':>8}")
-print(f"   {'─'*48}")
-for name, v, hrt, low, high in [
-    ('厌氧池', V_厌总实, HRT_厌实, 1, 2),
-    ('缺氧池', V_缺总实, HRT_缺实, 0.5, 3),
-    ('好氧池', V_好总实, HRT_好实, 7, 14),
-]:
-    ok = low <= hrt <= high
-    print(f"   {name:>8} {v:>10,.0f} m³ {hrt:>8.2f} {low}~{high}h {'✅' if ok else '⚠'}")
+print(f"\n【九、需氧量计算】")
+print(f"   碳化需氧 O₂_c = {O2_c:>8,.1f} kgO₂/d")
+print(f"   硝化需氧 O₂_n = {O2_n:>8,.1f} kgO₂/d")
+print(f"   反硝化回收    = {O2_dn:>8,.1f} kgO₂/d   (-)")
+print(f"   ─────────────────────────────────")
+print(f"   实际需氧量 AOR = {AOR:>8,.1f} kgO₂/d = {AOR_h:.1f} kgO₂/h")
+print(f"   标准需氧量 SOR = {SOR:>8,.1f} kgO₂/d = {SOR_h:.1f} kgO₂/h")
+print(f"   供气量 Gs = {Gs:>8,.0f} m³/d = {Gs_m3h:.1f} m³/h = {Gs_m3min:.1f} m³/min")
+print(f"   气水比 = {air_water_ratio:.1f}:1")
 
-print(f"   {'─'*48}")
-print(f"   {'合计':>8} {V_总实:>10,.0f} m³ {HRT_总:>8.2f} {'11~18(HJ576)':>10} ✅")
+print(f"\n   曝气器选型:")
+print(f"   好氧池面积 = {A_ox:.0f} m²")
+print(f"   按服务面积(0.75m²/个): n₁ = {n1} 个")
+print(f"   按供气量(2.5m³/h·个): n₂ = {n2} 个")
+print(f"   取曝气器数量 = {N_aerator} 个")
+print(f"   实际服务面积 = {area_per_aerator:.2f} m²/个 ", end="")
+print("✅ (0.5~1.0)" if aera_density_ok else "⚠")
 
-print(f"\n【八、回流系统设计】")
-print(f"   污泥回流比 R = {R_sludge*100:.0f}%")
-print(f"     总回流量 QR = {QR:,.0f} m³/d")
-print(f"     单池回流量 = {QR_single:,.0f} m³/d = {QR_single/24:,.0f} m³/h")
-print(f"   内回流比 Ri = {R_mix*100:.0f}%")
-print(f"     总内回流量 QRi = {QRi:,.0f} m³/d")
-print(f"     单池内回流量 = {QRi_single:,.0f} m³/d = {QRi_single/24:,.0f} m³/h")
+print(f"\n【十、碱度校核】")
+print(f"   进水碱度 = {ALK_in} mg/L")
+print(f"   硝化消耗 = {ALK_nitri:.1f} mg/L")
+print(f"   反硝化回收 = {ALK_deni_recovery:.1f} mg/L")
+print(f"   出水剩余碱度 = {ALK_out:.1f} mg/L ", end="")
+print("✅ (≥70)" if ALK_ok else "⚠ 需外加碱度")
 
-print(f"\n【九、进出水管计算（单座AAO池）】")
-print(f"   进水管: Q={Q_single_m3s:.3f} m³/s, v={v_in} m/s ✅")
-print(f"   混合液回流管: Q={2*Q_single_m3s:.3f} m³/s, v={v_mix} m/s ✅")
-print(f"   出水管: Q={Q_out_single:.3f} m³/s, v={v_out} m/s ✅")
+print(f"\n【十一、构筑物尺寸】")
+print(f"   系统数量 = {N_pools} 座, 每座廊道数 = {n_corr} 条")
+print(f"   廊道宽度 = {b_corr}m, 单座总宽 = {B_tank}m")
+print(f"   单座面积 = {A_tank_single:.0f} m²")
+print(f"   单廊道长度 = {L_tank:.1f}m")
+print(f"   池体总高 = {h_total}m (有效{h_eff}m+超高{h_super}m)")
 
-print(f"\n【十、曝气系统设计】")
-print(f"   10.1 实际需氧量 AOR:")
-print(f"       碳氧化需氧 = {O_c_gross:>8,.1f} kgO₂/d")
-print(f"       细胞减量    = {O_c_cell:>8,.1f} kgO₂/d   (-)")
-print(f"       硝化需氧    = {O_n:>8,.1f} kgO₂/d")
-print(f"       ─────────────────────────")
-print(f"       AOR = {AOR:>8,.0f} kgO₂/d = {AOR_h:.1f} kgO₂/h")
-print(f"   10.2 标准需氧量 SOR:")
-print(f"       Cs(20)={Cs_20}, Cs(T)={Cs_T}, α={α}, β={β}, CL={CL}mg/L")
-print(f"       SOR = AOR·Cs(20)/[α(β·Cs(T)-CL)]·1.024^(T-20)")
-print(f"           = {AOR_h:.1f}×{Cs_20}/[{α}×({β}×{Cs_T}-{CL})]×1 = {SOR:.0f} kgO₂/h")
-print(f"   10.3 供气量:")
-print(f"       Gs = SOR/(0.28×EA) = {SOR:.0f}/(0.28×0.20) = {G_s:,.0f} m³/h = {G_s_min:.0f} m³/min")
-print(f"   10.4 曝气器:")
-print(f"       微孔盘式曝气器，单只q={q_aerator} m³/h")
-print(f"       曝气器总数 = {N_aerator_total} 个")
-print(f"       每座好氧池 = {N_aerator_per_tank} 个")
-print(f"       曝气器密度 = {density_aerator:.2f} 个/m²", end="")
+print(f"   {'区段':>8} {'单廊道长(m)':>14} {'宽度(m)':>8} {'水深(m)':>8} {'HRT(h)':>8}")
+print(f"   {'─'*46}")
+print(f"   {'厌氧段':>8} {L_an:>14.1f} {b_corr:>8.1f} {h_eff:>8.1f} {HRT_an:>8.1f}")
+print(f"   {'缺氧段':>8} {L_ax:>14.1f} {b_corr:>8.1f} {h_eff:>8.1f} {HRT_ax:>8.1f}")
+print(f"   {'好氧段':>8} {L_ox:>14.1f} {b_corr:>8.1f} {h_eff:>8.1f} {HRT_ox:>8.1f}")
+print(f"   {'─'*46}")
+print(f"   {'合计':>8} {L_tank_round:>14} {B_tank:>8.1f} {'—':>8} {HRT_total:>8.2f}")
+print(f"   单座尺寸: {L_tank_round}m × {B_tank}m × {h_total}m")
+print(f"   总占地面积 ≈ {L_tank_round * B_tank * 2:.0f} m² (不含通道)")
 
-if 0.5 <= density_aerator <= 1.0:
-    print(" ✅ (规范0.5~1.0)")
-else:
-    print(" ⚠ (建议0.5~1.0)")
+print(f"\n【十二、管道计算】")
+print(f"   {'管道':>14} {'管径DN(mm)':>12} {'流量(m³/d)':>12} {'流速(m/s)':>10} {'校核':>6}")
+print(f"   {'─'*54}")
+print(f"   {'进水管(×2)':>14} {D_in_nom:>12} {Q_in_single*86400:>10.0f} {v_in_act:>10.2f} {'✅' if v_in_act<=1.0 else '⚠'}")
+print(f"   {'出水管(×2)':>14} {D_out_nom:>12} {Q_out_single*86400:>10.0f} {v_out_act:>10.2f} {'✅' if v_out_act<=1.0 else '⚠'}")
+print(f"   {'污泥回流管(×2)':>14} {D_r_nom:>12} {Qr_single*86400:>10.0f} {v_r_act:>10.2f} {'✅' if v_r_act<=2.0 else '⚠'}")
+print(f"   {'内回流管(×2)':>14} {D_ri_nom:>12} {Qri_single*86400:>10.0f} {v_ri_act:>10.2f} {'✅' if v_ri_act<=1.5 else '⚠'}")
+print(f"   {'剩余污泥管':>14} {D_w_nom:>12} {Qw*86400:>10.1f} {v_w_act:>10.2f} {'✅' if v_w_act<=1.0 else '⚠'}")
 
-print(f"\n【十一、设备选型】")
-print(f"   11.1 潜水搅拌机 - 厌氧池")
-print(f"       型号: QJB022-320, P={P_搅拌_厌}kW, {N_搅拌_厌_每座}台/座, 共{N_搅拌_厌_总}台, 总功率{P_搅拌_厌_总}kW")
-print(f"   11.2 潜水搅拌机 - 缺氧池")
-print(f"       型号: QJB075-615, P={P_搅拌_缺}kW, {N_搅拌_缺_每座}台/座, 共{N_搅拌_缺_总}台, 总功率{P_搅拌_缺_总}kW")
-print(f"   11.3 鼓风机 (3用1备)")
-print(f"       总供气量{G_s_min:.0f} m³/min, 最大{G_s_max:.0f} m³/min")
-print(f"       单台风量{Q_blower:.0f} m³/min, 总台数{N_blower}台, 总功率{P_blower_total}kW")
-print(f"   11.4 混合液回流泵")
-print(f"       单泵流量{Q_mix_pump:.0f} m³/h, {N_mix_pump}台, 单台{P_mix_pump}kW, 总功率{P_mix_pump_total}kW")
-print(f"   11.5 污泥回流泵 (2用1备)")
-print(f"       单泵流量{Q_sludge_pump:.0f} m³/h, {N_sludge_pump}台, 单台{P_sludge_pump}kW, 总功率{P_sludge_pump_total}kW")
+print(f"\n【十三、设备选型】")
+print(f"   13.1 潜水搅拌机 (QJB2.2/6-320/3-960)")
+print(f"       厌氧段需功率 = {P_mix_an:.1f} kW → {N_mix_an} 台")
+print(f"       缺氧段需功率 = {P_mix_ax:.1f} kW → {N_mix_ax} 台")
+print(f"       合计 {N_mix_all} 台, 总功率 {N_mix_all*2.2:.1f} kW")
+print(f"   13.2 鼓风机 (罗茨, 3台2用1备)")
+print(f"       单台风量 {Q_blower:.0f} m³/h, 风压70kPa, 功率{250}kW")
+print(f"       总功率 {P_blower_total} kW")
+print(f"   13.3 污泥回流泵 (WQ系列)")
+print(f"       单台流量 {Q_rpump:.0f} m³/h, 扬程6m, 功率{P_rpump}kW, {N_rpump}台")
+print(f"   13.4 内回流泵 (穿墙式)")
+print(f"       单台流量 {Q_ripump:.0f} m³/h, 扬程1.5m, 功率{P_ripump}kW, {N_ripump}台")
+print(f"   13.5 剩余污泥泵 (WQ系列)")
+print(f"       单台流量 {Qwp:.1f} m³/h, 扬程15m, 功率{P_wpump}kW, {N_wpump}台")
+print(f"   13.6 微孔曝气器 (EPDM膜片式)")
+print(f"       数量 {N_aerator} 个")
 
-print(f"\n【十二、技术经济分析】")
-print(f"   12.1 土建工程费")
-print(f"       {'构筑物':>8} {'座数':>4} {'单池容积(m³)':>14} {'总容积(m³)':>12} {'费用(万元)':>10}")
-print(f"       {'─'*48}")
-for name, n, v_s, v_t, cost in [
-    ('厌氧池', N_pools, V_厌单实, V_厌总实, C_厌/10000),
-    ('缺氧池', N_pools, V_缺单实, V_缺总实, C_缺/10000),
-    ('好氧池', N_pools, V_好单实, V_好总实, C_好/10000),
-]:
-    print(f"       {name:>8} {n:>4} {v_s:>12,.0f} {v_t:>12,.0f} {cost:>10.1f}")
+print(f"\n【十四、技术经济分析】")
+print(f"   14.1 土建工程费")
+print(f"       池容 {V_total:,.0f} m³ × 1200 元/m³ = {C_const/10000:.0f} 万元")
+print(f"   14.2 设备购置费")
+print(f"       微孔曝气器: {N_aerator}个×0.012 = {C_aerator:.1f} 万元")
+print(f"       罗茨鼓风机: {N_blower}台×35 = {C_blower:.1f} 万元")
+print(f"       潜水搅拌机: {N_mix_all}台×1.8 = {C_mixer:.1f} 万元")
+print(f"       污泥回流泵: {N_rpump}台×5.0 = {C_rpump:.1f} 万元")
+print(f"       内回流泵: {N_ripump}台×8.0 = {C_ripump:.1f} 万元")
+print(f"       剩余污泥泵: {N_wpump}台×3.0 = {C_wpump:.1f} 万元")
+print(f"       管道阀门及附件: {C_pipe_valve:.1f} 万元")
+print(f"       设备小计: {C_eqpmt:.1f} 万元")
+print(f"   14.3 总投资估算")
+print(f"       土建工程费: {C_const/10000:.0f} 万元")
+print(f"       设备购置费: {C_eqpmt:.1f} 万元")
+print(f"       安装运输费: {C_install:.1f} 万元 (设备×15%)")
+print(f"       其他费用:   {C_other:.1f} 万元 (合计×10%)")
+print(f"       ─────────────────────────────────")
+print(f"       总投资:     {C_total_invest:.0f} 万元")
+print(f"       单位投资:   {C_unit:.0f} 元/(m³·d)")
 
-print(f"       {'─'*48}")
-print(f"       {'合计':>8} {N_pools*3:>4} {'—':>14} {V_总实:>12,.0f} {C_土建/10000:>10.1f}")
+print(f"\n   14.4 运行成本")
+print(f"       总装机功率 ≈ {P_total_install:.0f} kW")
+print(f"       日耗电 ≈ {E_daily:.0f} kWh/d")
+print(f"       {'项目':>12} {'单价(元/m³)':>14}")
+print(f"       {'─'*26}")
+print(f"       {'电费':>12} {E_cost:>14.4f}")
+print(f"       {'药剂费':>12} {chem_cost:>14.2f}")
+print(f"       {'人工费':>12} {labor_cost:>14.4f}")
+print(f"       {'污泥处置费':>12} {sludge_cost:>14.4f}")
+print(f"       {'维护费':>12} {maint_cost:>14.4f}")
+print(f"       {'─'*26}")
+print(f"       {'合计':>12} {oper_cost:>14.4f}")
 
-print(f"   12.2 设备购置费")
-print(f"       潜水搅拌机(厌氧): {N_搅拌_厌_总}台 × 0.5万元 = {C_搅拌_厌/10000:.1f}万元")
-print(f"       潜水搅拌机(缺氧): {N_搅拌_缺_总}台 × 1.0万元 = {C_搅拌_缺/10000:.1f}万元")
-print(f"       鼓风机: {N_blower}台 × 25万元 = {C_风机/10000:.1f}万元")
-print(f"       混合液回流泵: {N_mix_pump}台 × 3.0万元 = {C_回流泵/10000:.1f}万元")
-print(f"       污泥回流泵: {N_sludge_pump}台 × 3.5万元 = {C_污回泵/10000:.1f}万元")
-print(f"       微孔曝气器: {N_aerator_total}个 × 0.008万元 = {C_曝气器/10000:.1f}万元")
-print(f"       管道及管件: {C_管道/10000:.1f}万元")
-print(f"       电气自控设备: {C_电气/10000:.1f}万元")
-print(f"       阀门及附件: {C_阀门/10000:.1f}万元")
-print(f"       设备小计: {C_设备/10000:.1f}万元")
-
-print(f"   12.3 总投资估算")
-print(f"       土建工程费: {C_土建/10000:>8.1f} 万元 ({C_土建/C_总投资*100:.1f}%)")
-print(f"       设备购置费: {C_设备/10000:>8.1f} 万元 ({C_设备/C_总投资*100:.1f}%)")
-print(f"       安装工程费: {C_安装/10000:>8.1f} 万元 ({C_安装/C_总投资*100:.1f}%)")
-print(f"       其他费用:   {C_其他/10000:>8.1f} 万元 ({C_其他/C_总投资*100:.1f}%)")
-print(f"       ─────────────────────────────")
-print(f"       总投资:     {C_总投资/10000:>8.1f} 万元")
-
-print(f"   12.4 运行成本估算")
-print(f"       总装机功率 ≈ {P_总装机:.0f} kW")
-print(f"       电费: {cost_elec:.3f} 元/m³")
-print(f"       人工费: {cost_labor:.3f} 元/m³")
-print(f"       维护费: {cost_maintain:.3f} 元/m³")
-print(f"       合计: {cost_total:.3f} 元/m³")
-
-print(f"\n【十三、最终尺寸汇总表】")
-print(f"   {'池体':>8} {'数量':>4} {'单座尺寸':>20} {'单池容积':>12} {'总容积':>12} {'HRT(h)':>10} {'判定':>6}")
-print(f"   {'─'*72}")
-for name, n, dim, v_s, v_t, hrt_desc in [
-    ('厌氧池', N_pools, f'{L_厌}m×{B_厌}m×{H_total}m', V_厌单实, V_厌总实, f'{HRT_厌实:.2f}'),
-    ('缺氧池', N_pools, f'{L_缺}m×{B_缺}m×{H_total}m', V_缺单实, V_缺总实, f'{HRT_缺实:.2f}'),
-    ('好氧池', N_pools, f'{L_好}m×{B_好}m×{H_total}m', V_好单实, V_好总实, f'{HRT_好实:.2f}'),
-]:
-    print(f"   {name:>8} {n:>4} {dim:>20} {v_s:>10,.0f} m³ {v_t:>10,.0f} m³ {hrt_desc:>8} ✅")
-
-print(f"\n【十四、设备清单总表】")
-print(f"   {'序号':>4} {'设备名称':>16} {'型号':>18} {'数量':>6} {'功率(kW)':>10} {'备注':>10}")
-print(f"   {'─'*64}")
-equipments = [
-    ('1', '潜水搅拌机', 'QJB022-320', f'{N_搅拌_厌_总}台', f'{P_搅拌_厌}×{N_搅拌_厌_总}', '厌氧池'),
-    ('2', '潜水搅拌机', 'QJB075-615', f'{N_搅拌_缺_总}台', f'{P_搅拌_缺}×{N_搅拌_缺_总}', '缺氧池'),
-    ('3', '鼓风机', '磁悬浮离心式', f'{N_blower}台', f'{P_blower_single}×{N_blower}', '3用1备'),
-    ('4', '混合液回流泵', 'WQ系列', f'{N_mix_pump}台', f'{P_mix_pump}×{N_mix_pump}', '每座4台'),
-    ('5', '污泥回流泵', 'WQ系列', f'{N_sludge_pump}台', f'{P_sludge_pump}×{N_sludge_pump}', '2用1备'),
-    ('6', '微孔曝气器', '盘式', f'{N_aerator_total}个', '—', '好氧池'),
+print(f"\n【十五、主要计算结果汇总】")
+print(f"   {'序号':>4} {'项目':>24} {'数值':>16} {'单位':>12}")
+print(f"   {'─'*56}")
+items = [
+    ('1', '设计水量Q', f'{Q:,}', 'm³/d'),
+    ('2', '总变化系数Kz', f'{Kz}', '—'),
+    ('3', '池总容积V', f'{V_total:,.0f}', 'm³'),
+    ('4', '总HRT', f'{HRT_total:.2f}', 'h'),
+    ('5', '厌氧段HRT/V', f'{HRT_an:.1f}h/{V_an:,.0f}', 'h/m³'),
+    ('6', '缺氧段HRT/V', f'{HRT_ax:.1f}h/{V_ax:,.0f}', 'h/m³'),
+    ('7', '好氧段HRT/V', f'{HRT_ox:.1f}h/{V_ox:,.0f}', 'h/m³'),
+    ('8', 'MLSS', f'{MLSS}', 'mg/L'),
+    ('9', '污泥负荷Ns', f'{Ns_calc:.4f}', 'kgBOD₅/kgMLSS·d'),
+    ('10', '好氧TN负荷', f'{TN_load_ox:.4f}', 'kgTN/kgMLVSS·d'),
+    ('11', '厌氧TP负荷', f'{TP_load_an:.4f}', 'kgTP/kgMLVSS·d'),
+    ('12', '污泥龄θc', f'{theta_c}', 'd'),
+    ('13', '污泥回流比R', f'{R*100:.0f}', '%'),
+    ('14', '内回流比Ri', f'{Ri*100:.0f}', '%'),
+    ('15', '总剩余污泥量', f'{deltaX_total:.1f}', 'kgSS/d'),
+    ('16', '湿污泥量', f'{Q_sludge_wet:.1f}', 'm³/d'),
+    ('17', 'AOR', f'{AOR:.0f}', 'kgO₂/d'),
+    ('18', 'SOR', f'{SOR:.0f}', 'kgO₂/d'),
+    ('19', '供气量Gs', f'{Gs:.0f}', 'm³/d'),
+    ('20', '气水比', f'{air_water_ratio:.1f}:1', '—'),
+    ('21', '曝气器数量', f'{N_aerator:,}', '个'),
+    ('22', '曝气器服务面积', f'{area_per_aerator:.2f}', 'm²/个'),
+    ('23', '系统数×廊道数', f'{N_pools}座×{n_corr}廊道', '—'),
+    ('24', '进水管径', f'DN{D_in_nom}(×2)', '—'),
+    ('25', '出水管径', f'DN{D_out_nom}(×2)', '—'),
+    ('26', '单座总尺寸', f'{L_tank_round}×{B_tank}×{h_total}', 'm'),
+    ('27', '出水剩余碱度', f'{ALK_out:.1f}', 'mg/L'),
+    ('28', '工程总投资', f'{C_total_invest:.0f}', '万元'),
+    ('29', '运行成本', f'{oper_cost:.3f}', '元/m³'),
 ]
-for eq in equipments:
-    print(f"   {eq[0]:>4} {eq[1]:>16} {eq[2]:>18} {eq[3]:>6} {eq[4]:>10} {eq[5]:>10}")
+for item in items:
+    print(f"   {item[0]:>4} {item[1]:>24} {item[2]:>16} {item[3]:>12}")
 
-print(f"\n" + "=" * 65)
-print("   计算完成！本计算书依据《污水处理厂工艺设计手册》")
-print("   和《HJ 576-2010》规范编制，所有参数选取均有据可查。")
-print("=" * 65)
+print(f"\n" + "=" * 68)
+print(f"   本计算书依据《HJ 576-2010》规范编制")
+print("=" * 68)
